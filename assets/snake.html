@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#08131f">
+<title>Grid Snake · Nethrapal M Jali</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: dark; --mint:#66f1ca; --dim:#a1b6c8; --edge:#263b4c }
+  body {
+    margin:0; min-height:100vh; min-height:100svh; display:grid; place-items:center;
+    background:radial-gradient(ellipse at 15% 0%, #0e3140, transparent 55%), #08131f;
+    color:#edf8ff; font:16px/1.5 "Segoe UI",Arial,sans-serif;
+  }
+  main { width:min(92vw, 96vh, 720px); margin:24px auto }
+  header, .bar, footer, .scores { display:flex; align-items:center; justify-content:space-between; gap:12px }
+  header { margin-bottom:18px }
+  h1 { margin:0; font-size:clamp(25px,5vw,40px); line-height:1.15; letter-spacing:-.05em }
+  h1 span { color:var(--mint) }
+  .scores { gap:0 }
+  .scores div+div { margin-left:clamp(16px,4vw,32px) }
+  .scores div { text-align:right }
+  .label { color:var(--dim); font:600 11px ui-monospace,monospace; text-transform:uppercase; letter-spacing:.14em }
+  output { display:block; font:bold clamp(21px,4vw,30px) ui-monospace,monospace }
+  #score { color:var(--mint) }
+  .arena { position:relative; padding:7px; border:1px solid #305361; background:#102433; border-radius:16px; box-shadow:0 12px 42px #02091050 }
+  canvas { display:block; width:100%; height:auto; border-radius:9px; touch-action:none }
+  #overlay { position:absolute; inset:7px; border-radius:9px; background:#04121ccc; text-align:center; align-content:center; pointer-events:none }
+  #overlay:not([hidden]) { display:grid; justify-items:center }
+  #overlay strong { display:block; font-size:clamp(24px,6vw,42px); letter-spacing:-.04em }
+  #overlay span, footer { color:var(--dim); font-size:14px }
+  .bar { margin:16px 0; gap:0 }
+  #reset { margin-left:8px }
+  #state { display:flex; align-items:center; font-size:14px; margin-right:auto }
+  #state::before { content:""; margin-right:8px; width:8px; height:8px; border-radius:50%; background:var(--mint) }
+  #state[data-mode="over"]::before { background:#ffbd69 }
+  button {
+    background:#142739; color:inherit; font:600 14px "Segoe UI",Arial,sans-serif; padding:11px 18px; min-height:44px;
+    border:1px solid #365062; border-radius:10px; cursor:pointer; touch-action:manipulation;
+  }
+  button:hover { border-color:var(--mint) }
+  button:active { transform:translateY(1px) }
+  button:focus-visible { outline:3px solid #f7bf67; outline-offset:4px }
+  #play { background:var(--mint); color:#052323; border-color:transparent; min-width:96px }
+  #play:hover { background:#97ffe1 }
+  footer { flex-wrap:wrap; gap:6px; padding:14px 0; border-top:1px solid var(--edge) }
+  .food { display:inline-block; width:10px; height:10px; background:#ffbf62; transform:rotate(45deg); border-radius:2px; margin:0 6px 0 2px }
+  .pad { display:none; grid-template-columns:repeat(3,56px); gap:6px; justify-content:center; margin:8px auto 18px; touch-action:none }
+  .pad button { font-size:22px; padding:8px; min-height:48px; user-select:none }
+  .pad svg { display:block; margin:auto; pointer-events:none }
+  .pad button:first-child { grid-column:2 }
+  .pad button:nth-child(2) { grid-column:1 }
+  .touch { display:none }
+  @media (pointer:coarse), (max-width:580px) {
+    .pad { display:grid }
+    .keys { display:none }
+    .touch { display:block }
+    footer { font-size:13px }
+    .bar button { padding:9px 12px }
+    #play { min-width:85px }
+  }
+  @media (max-height:510px) and (orientation:landscape) {
+    main { margin:8px auto; width:min(90vw, 98vh) }
+    header, .bar { margin:6px 0 }
+    .pad, footer, .label { display:none }
+    h1, output { font-size:21px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><span class="label">Nethrapal M Jali</span><h1>Grid <span>Snake</span></h1></div>
+    <div class="scores">
+      <div><label class="label" for="score">Score</label><output id="score">000</output></div>
+      <div><label class="label" for="best">Best</label><output id="best">000</output></div>
+    </div>
+  </header>
+  <div class="arena">
+    <canvas id="board" width="1152" height="768" aria-label="Snake on a 24 by 16 grid" aria-describedby="instructions">A canvas-capable browser is required.</canvas>
+    <div id="overlay" hidden><strong id="title"></strong><span id="message"></span></div>
+  </div>
+  <div class="bar">
+    <span id="state" role="status">Ready</span>
+    <button id="play">Play</button><button id="reset">Restart</button>
+  </div>
+  <div class="pad" role="group" aria-label="Steer the snake">
+    <button data-dir="up" aria-label="Up"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path transform="rotate(0 12 12)" d="M5 11 12 4 19 11M12 4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+    <button data-dir="left" aria-label="Left"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path transform="rotate(270 12 12)" d="M5 11 12 4 19 11M12 4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+    <button data-dir="down" aria-label="Down"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path transform="rotate(180 12 12)" d="M5 11 12 4 19 11M12 4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+    <button data-dir="right" aria-label="Right"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path transform="rotate(90 12 12)" d="M5 11 12 4 19 11M12 4V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+  </div>
+  <footer id="instructions">
+    <span><span class="food"></span>Collect the gold. Avoid walls and your tail.</span>
+    <span class="keys">Arrows or WASD · Space to pause</span>
+    <span class="touch">Swipe on the grid or tap the arrows.</span>
+  </footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const board = $('board'), ctx = board.getContext('2d');
+const cols = 24, rows = 16, cell = 48;
+const dirs = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+const keys = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right',
+               KeyW:'up', KeyS:'down', KeyA:'left', KeyD:'right' };
+const bestKey = 'nmj.gridSnake.best.v1';
+let best = 0;
+try { best = Number(localStorage.getItem(bestKey)) || 0; } catch { /* Storage may be disabled. */ }
+let snake, food, dir, turns, mode, score, timer;
+function showScore() {
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem(bestKey, String(best)); } catch { /* Keep this session's score. */ }
+  }
+  $('score').value = String(score).padStart(3,'0');
+  $('best').value = String(best).padStart(3,'0');
+}
+function setMode(next) {
+  clearTimeout(timer);
+  mode = next;
+  const [label, button, message] = {
+    ready:['Ready','Play'], running:['Playing','Pause'],
+    paused:['Paused','Resume','Resume when you’re ready.'],
+    over:['Game over','Play again','Score · ' + score],
+    won:['Grid cleared','Play again','You filled every square!']
+  }[mode];
+  $('state').dataset.mode = mode;
+  $('state').textContent = label;
+  $('play').textContent = button;
+  $('overlay').hidden = !message;
+  $('title').textContent = label;
+  $('message').textContent = message || '';
+  if (mode === 'running') schedule();
+}
+function start(autoPlay) {
+  snake = [[10,8],[9,8],[8,8],[7,8],[6,8]];
+  food = [16,8];
+  dir = dirs.right;
+  turns = [];
+  score = 0;
+  showScore();
+  draw();
+  setMode(autoPlay ? 'running' : 'ready');
+}
+function toggle() {
+  if (mode === 'over' || mode === 'won') start(true);
+  else setMode(mode === 'running' ? 'paused' : 'running');
+}
+function steer(name) {
+  if (!['ready','running'].includes(mode)) return;
+  const next = dirs[name], previous = turns[turns.length - 1] || dir;
+  // Queue at most two perpendicular turns. A quick key sequence cannot reverse the snake.
+  if (next[0] === -previous[0] && next[1] === -previous[1]) return;
+  if (next !== previous && turns.length < 2) turns.push(next);
+  if (mode === 'ready') setMode('running');
+}
+function placeFood() {
+  const used = new Set(snake.map(([x,y]) => y * cols + x));
+  const free = [];
+  for (let i=0; i<cols*rows; i++) if (!used.has(i)) free.push(i);
+  if (!free.length) return null;
+  const id = free[Math.floor(Math.random() * free.length)];
+  return [id % cols, Math.floor(id / cols)];
+}
+function schedule() {
+  timer = setTimeout(step, Math.max(82, 168 - 5 * Math.floor(score / 20)));
+}
+function step() {
+  if (mode !== 'running') return;
+  if (turns.length) dir = turns.shift();
+  const x = snake[0][0] + dir[0], y = snake[0][1] + dir[1];
+  const eating = food[0] === x && food[1] === y;
+  // On a normal move the tail vacates its square before the head arrives.
+  const occupied = eating ? snake : snake.slice(0,-1);
+  if (x < 0 || y < 0 || x >= cols || y >= rows || occupied.some(([a,b]) => x === a && y === b)) {
+    setMode('over');
+    return;
+  }
+  snake.unshift([x,y]);
+  if (eating) {
+    score += 10;
+    showScore();
+    food = placeFood();
+  } else snake.pop();
+  draw();
+  if (!food) setMode('won');
+  else schedule();
+}
+function roundedSquare(x,y,size,radius) {
+  ctx.beginPath();
+  ctx.moveTo(x+radius, y);
+  ctx.arcTo(x+size, y, x+size, y+size, radius);
+  ctx.arcTo(x+size, y+size, x, y+size, radius);
+  ctx.arcTo(x, y+size, x, y, radius);
+  ctx.arcTo(x, y, x+size, y, radius);
+  ctx.closePath();
+  ctx.fill();
+}
+function tile(x,y,inset,radius,color) {
+  ctx.fillStyle = color;
+  roundedSquare(x*cell+inset, y*cell+inset, cell-2*inset, radius);
+}
+function draw() {
+  ctx.fillStyle = '#06141e';
+  ctx.fillRect(0,0,board.width,board.height);
+  for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) {
+    const shade = (x*17 + y*47 + x*y*13) % 23;
+    tile(x,y,3,7,shade < 2 ? '#10303b' : shade < 7 ? '#0e2936' : '#0c2230');
+  }
+  if (food) {
+    ctx.save();
+    ctx.translate((food[0]+.5)*cell, (food[1]+.5)*cell);
+    ctx.rotate(Math.PI/4);
+    ctx.shadowBlur = 25;
+    ctx.shadowColor = '#ffac41';
+    ctx.fillStyle = '#ffbd5c';
+    roundedSquare(-14,-14,28,5);
+    ctx.fillStyle = '#fff2be';
+    ctx.fillRect(-6,-6,12,12);
+    ctx.restore();
+  }
+  for (let i=snake.length-1; i>0; i--) {
+    const f = i / (snake.length-1);
+    tile(...snake[i], 3+f*4, 9, 'hsl('+(163+26*f)+' 75% '+(62-27*f)+'%)');
+  }
+  const [x,y] = snake[0];
+  tile(x,y,1,14,'#82ffdb');
+  ctx.save();
+  ctx.translate((x+.5)*cell,(y+.5)*cell);
+  ctx.rotate(Math.atan2(dir[1],dir[0]));
+  ctx.fillStyle = '#06232b';
+  for (const offset of [-10,10]) {
+    ctx.beginPath();
+    ctx.arc(9,offset,4.5,0,Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+$('play').addEventListener('click',toggle);
+$('reset').addEventListener('click',() => start(true));
+document.addEventListener('keydown',event => {
+  if (event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.code === 'Space' || keys[event.code]) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (event.code === 'Space') toggle();
+    else steer(keys[event.code]);
+  }
+});
+document.querySelectorAll('[data-dir]').forEach(button =>
+  button.addEventListener('click',() => steer(button.dataset.dir)));
+let origin;
+board.addEventListener('pointerdown',e => {
+  if (!e.isPrimary) return;
+  board.setPointerCapture(e.pointerId);
+  origin = [e.clientX,e.clientY];
+});
+board.addEventListener('pointermove',e => {
+  if (!origin || !e.isPrimary) return;
+  const dx = e.clientX-origin[0], dy = e.clientY-origin[1];
+  if (Math.max(Math.abs(dx),Math.abs(dy)) < 16) return;
+  steer(Math.abs(dx) > Math.abs(dy) ? (dx>0 ? 'right':'left') : (dy>0 ? 'down':'up'));
+  origin = [e.clientX,e.clientY];
+});
+board.addEventListener('lostpointercapture',() => { origin = null; });
+document.addEventListener('visibilitychange',() => {
+  if (document.hidden && mode === 'running') setMode('paused');
+});
+start(false);
+</script>
+</body>
+</html>
